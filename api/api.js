@@ -2,7 +2,7 @@
 //   GET /api/status          game server status from Zabbix
 //   GET /api/repos           public github repos
 //   GET /api/readme/<repo>   one repo's info, its README, and its file list
-//   GET /api/flows           latest packet/flow snapshot plus recent history
+//   GET /api/flows           latest packet/flow snapshot, top flows, and recent history
 
 const http = require('http');
 
@@ -212,9 +212,10 @@ function topFlows(now) {
   const sum = new Map();
   for (const s of recent) {
     for (const f of s.flows || []) {
-      const k = f.proto + ' ' + f.src + ' ' + f.dst;
-      const e = sum.get(k) || { proto: f.proto, src: f.src, dst: f.dst, bps: 0 };
-      e.bps += f.bps / recent.length;
+      const { bps, ...id } = f;
+      const k = JSON.stringify(id);
+      const e = sum.get(k) || { ...id, bps: 0 };
+      e.bps += bps / recent.length;
       sum.set(k, e);
     }
   }
