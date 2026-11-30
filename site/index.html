@@ -38,6 +38,7 @@
 <span class="st" id="flowstate">checking</span>
 <canvas id="flowgraph"></canvas>
 <ul class="list flows" id="flows"></ul>
+<div class="checked">busiest flows over the last 30 seconds, remote addresses masked</div>
 <h3 class="label">Powered by XDP</h3>
 
 <h2 class="label">Proxmox nodes</h2>
@@ -118,14 +119,49 @@
   var state = document.getElementById('flowstate');
   var list = document.getElementById('flows');
   var WINDOW = 120; // seconds shown on the graph
+  var POLL = 5;     // seconds between updates
   var data = null;
   canvas.style.width = '100%';
   canvas.style.height = '150px';
+
+  var PORTS = {
+    'tcp 22': 'SSH', 'tcp 80': 'HTTP', 'tcp 443': 'HTTPS', 'udp 443': 'HTTP/3',
+    'udp 53': 'DNS', 'tcp 53': 'DNS', 'tcp 853': 'DNS over TLS', 'udp 123': 'NTP',
+    'udp 67': 'DHCP', 'udp 68': 'DHCP', 'udp 546': 'DHCPv6', 'udp 547': 'DHCPv6', 'udp 5353': 'mDNS',
+    'udp 7844': 'Cloudflare Tunnel', 'tcp 7844': 'Cloudflare Tunnel',
+    'udp 41641': 'Tailscale', 'udp 3478': 'STUN', 'udp 51820': 'WireGuard',
+    'tcp 993': 'IMAP', 'tcp 5223': 'Apple Push', 'tcp 5228': 'Google Push',
+    'tcp 25565': 'Minecraft', 'udp 27015': 'CS2', 'tcp 7777': 'Terraria'
+  };
 
   function rate(bps) {
     var u = ['bit/s', 'kbit/s', 'Mbit/s', 'Gbit/s'], i = 0;
     while (bps >= 1000 && i < u.length - 1) { bps /= 1000; i++; }
     return (i ? bps.toFixed(1) : Math.round(bps)) + ' ' + u[i];
+  }
+
+  // "198.41.192.0:7844" or "[2601:189:8400::]:443", already masked to /24 or /48 by flowView
+  function split(ap) {
+    var i = ap.lastIndexOf(':');
+    var host = ap.slice(0, i).replace(/^\[|\]$/g, '');
+    if (host.indexOf(':') < 0) host = host.replace(/\.0$/, '.x');
+    else host = host.indexOf('fe80:') === 0 ? 'link-local' : host + '/48';
+    return { host: host, port: +ap.slice(i + 1) };
+  }
+
+  // flowView counts WAN ingress, so src is the remote end. The service port is
+  // theirs for connections out, ours for connections in (the game servers)
+  function describe(f) {
+    var src = split(f.src), dst = split(f.dst);
+    var inbound = !PORTS[f.proto + ' ' + src.port] && (PORTS[f.proto + ' ' + dst.port] || dst.port < src.port);
+    var port = inbound ? dst.port : src.port;
+    var proto = f.proto === 'icmp6' ? 'ICMPv6' : f.proto.toUpperCase();
+    var label = port ? proto + ' ' + port : proto;
+    var name = PORTS[f.proto + ' ' + port];
+    return {
+      name: name || label,
+      detail: (name ? label + ' · ' : '') + (inbound ? 'inbound from ' : '') + src.host
+    };
   }
 
   function draw() {
@@ -141,8 +177,12 @@
 
     var pts = data ? data.history : [];
     if (pts.length < 2) return;
-    var max = 1;
-    pts.forEach(function (p) { if (p[2] > max) max = p[2]; });
+    var peak = 1;
+    pts.forEach(function (p) { if (p[2] > peak) peak = p[2]; });
+    // round up to 1, 2 or 5 x 10^n so the scale only moves when traffic really changes
+    var step = Math.pow(10, Math.floor(Math.log10(peak)));
+    var max = [1, 2, 5, 10].map(function (m) { return m * step; }).find(function (v) { return v >= peak; });
+    ctx.fillRect(0, 17, w, 1);
     var x = function (p) { return w - (data.now - p[0]) / WINDOW * w; };
     var y = function (p) { return h - 1 - p[2] / max * (h - 18); };
 
@@ -160,17 +200,29 @@
 
     ctx.fillStyle = css.getPropertyValue('--muted').trim();
     ctx.font = '12px system-ui, sans-serif';
-    ctx.fillText('peak ' + rate(max), 0, 12);
+    ctx.fillText(rate(max).replace('.0 ', ' '), 0, 12);
   }
 
   function paint(d) {
     data = d;
     var s = d && d.last;
+    // average over the poll interval, not one second of it
+    var recent = s ? d.history.filter(function (p) { return d.now - p[0] < POLL; }) : [];
+    function avg(i) { return recent.reduce(function (a, p) { return a + p[i]; }, 0) / (recent.length || 1); }
     state.className = 'st ' + (s ? 'up' : 'down');
-    state.textContent = s ? rate(s.bps) + ', ' + s.pps.toLocaleString() + ' pkt/s' : d ? 'offline' : 'unavailable';
-    list.replaceChildren.apply(list, ((s && s.flows) || []).slice(0, 5).map(function (f) {
+    state.textContent = s ? rate(avg(2)) + ', ' + Math.round(avg(1)).toLocaleString() + ' pkt/s' : d ? 'offline' : 'unavailable';
+    // flows that read the same once masked (two tunnel connections to one /24) share a row
+    var rows = [], byText = {};
+    ((d && d.top) || []).forEach(function (f) {
+      var x = describe(f), k = x.name + x.detail;
+      if (!byText[k]) rows.push(byText[k] = { name: x.name, detail: x.detail, bps: 0, n: 0 });
+      byText[k].bps += f.bps;
+      byText[k].n++;
+    });
+    rows.sort(function (a, b) { return b.bps - a.bps; });
+    list.replaceChildren.apply(list, rows.slice(0, 5).map(function (r) {
       var li = el('li');
-      li.append(el('span', null, f.proto), el('span', { class: 'd' }, f.src + ' → ' + f.dst), el('span', { class: 'rate' }, rate(f.bps)));
+      li.append(el('span', null, r.name), el('span', { class: 'd' }, r.detail + (r.n > 1 ? ' · ' + r.n + ' flows' : '')), el('span', { class: 'rate' }, rate(r.bps)));
       return li;
     }));
     draw();
@@ -184,7 +236,7 @@
   }
 
   poll();
-  setInterval(poll, 1000);
+  setInterval(poll, POLL * 1000);
   window.addEventListener('resize', draw);
   document.getElementById('theme').addEventListener('click', draw);
 })();
