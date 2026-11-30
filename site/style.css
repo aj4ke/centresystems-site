@@ -137,5 +137,6 @@ footer { margin-top: 56px; font-size: 14px; color: var(--muted); display: flex; 
   .list li { grid-template-columns: 1fr; gap: 0; }
   .flows li { grid-template-columns: 1fr auto; }
   .flows .d { grid-column: 1 / -1; }
+  .flows .rate { grid-area: 1 / 2; }
   .tiles { grid-template-columns: 1fr; }
 }
