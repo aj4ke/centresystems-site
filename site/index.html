@@ -139,27 +139,19 @@
     return (i ? bps.toFixed(1) : Math.round(bps)) + ' ' + u[i];
   }
 
-  // "198.41.192.0:7844" or "[2601:189:8400::]:443", already masked to /24 or /48 by flowView
-  function split(ap) {
-    var i = ap.lastIndexOf(':');
-    var host = ap.slice(0, i).replace(/^\[|\]$/g, '');
-    if (host.indexOf(':') < 0) host = host.replace(/\.0$/, '.x');
-    else host = host.indexOf('fe80:') === 0 ? 'link-local' : host + '/48';
-    return { host: host, port: +ap.slice(i + 1) };
-  }
-
-  // flowView counts WAN ingress, so src is the remote end. The service port is
-  // theirs for connections out, ours for connections in (the game servers)
+  // flowView counts WAN ingress, so src is the remote end, already masked to its
+  // network. The service port is theirs for connections out, ours for
+  // connections in (the game servers)
   function describe(f) {
-    var src = split(f.src), dst = split(f.dst);
-    var inbound = !PORTS[f.proto + ' ' + src.port] && (PORTS[f.proto + ' ' + dst.port] || dst.port < src.port);
-    var port = inbound ? dst.port : src.port;
+    var inbound = !PORTS[f.proto + ' ' + f.sport] && (PORTS[f.proto + ' ' + f.dport] || f.dport < f.sport);
+    var port = inbound ? f.dport : f.sport;
     var proto = f.proto === 'icmp6' ? 'ICMPv6' : f.proto.toUpperCase();
     var label = port ? proto + ' ' + port : proto;
     var name = PORTS[f.proto + ' ' + port];
+    var remote = f.src.indexOf('fe80:') === 0 ? 'link-local' : f.src;
     return {
       name: name || label,
-      detail: (name ? label + ' · ' : '') + (inbound ? 'inbound from ' : '') + src.host
+      detail: (name ? label + ' · ' : '') + (inbound ? 'inbound from ' : '') + remote
     };
   }
 
