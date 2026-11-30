@@ -185,8 +185,9 @@ async function readme(name) {
 
 const FLOW_HISTORY = 120; // snapshots kept for the graph
 const FLOW_STALE_S = 5;   // no POST for this long shows as offline
+const FLOW_WINDOW = 30;   // seconds the top flows list averages over
 
-const flows = { last: null, history: [] };
+const flows = { last: null, history: [], recent: [] };
 
 function ingest(req, res) {
   if (req.method !== 'POST' || req.url !== '/ingest') return send(res, 404, { error: 'not found' });
@@ -199,14 +200,31 @@ function ingest(req, res) {
     flows.last = s;
     flows.history.push([s.t, s.pps, s.bps]);
     if (flows.history.length > FLOW_HISTORY) flows.history.shift();
+    flows.recent.push(s);
+    if (flows.recent.length > FLOW_WINDOW) flows.recent.shift();
     res.writeHead(204).end();
   });
+}
+
+// averaged so the list doesn't reshuffle with every one-second snapshot
+function topFlows(now) {
+  const recent = flows.recent.filter((s) => s.t > now - FLOW_WINDOW);
+  const sum = new Map();
+  for (const s of recent) {
+    for (const f of s.flows || []) {
+      const k = f.proto + ' ' + f.src + ' ' + f.dst;
+      const e = sum.get(k) || { proto: f.proto, src: f.src, dst: f.dst, bps: 0 };
+      e.bps += f.bps / recent.length;
+      sum.set(k, e);
+    }
+  }
+  return [...sum.values()].sort((a, b) => b.bps - a.bps).slice(0, 10);
 }
 
 function flowStatus() {
   const now = Math.floor(Date.now() / 1000);
   const live = flows.last && now - flows.last.t <= FLOW_STALE_S;
-  return { now, last: live ? flows.last : null, history: flows.history };
+  return { now, last: live ? flows.last : null, top: live ? topFlows(now) : [], history: flows.history };
 }
 
 // ---- server
