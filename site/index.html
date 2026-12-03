@@ -26,7 +26,7 @@
 <h2 class="label">Projects</h2>
 <ul class="list">
   <li><a href="projects.html?r=encvr">encvr</a><span class="d">In progress encrypted peer-to-peer LoRa transceiver on ESP32 and FreeRTOS.</span></li>
-  <li><a href="projects.html?r=flowView">flowView</a><span class="d">Really fast XDP/eBPF flow classifier and packet inspection in Go.</span></li>
+  <li><a href="projects.html?r=flowview">flowview</a><span class="d">Really fast XDP/eBPF flow classifier and packet inspection in Go.</span></li>
   <li><a href="projects.html?r=myFridge">myFridge</a><span class="d">iOS app for tracking what's in your fridge, pantry, and freezer by expiration date.</span></li>
   <li><a href="projects.html?r=centresystems">centreSystems</a><span class="d">My homelab running a PVE cluster, Zabbix, and game servers all managed by Ansible.</span></li>
   <li><a href="projects.html?r=fieldNotes">fieldNotes</a><span class="d">Early stage note taking device powered by ESP32 and <a href="https://github.com/lokutor-ai/oido">Oído</a></span></li>
@@ -139,7 +139,7 @@
     return (i ? bps.toFixed(1) : Math.round(bps)) + ' ' + u[i];
   }
 
-  // flowView counts WAN ingress, so src is the remote end, already masked to its
+  // flowview counts WAN ingress, so src is the remote end, already masked to its
   // network. The service port is theirs for connections out, ours for
   // connections in (the game servers)
   function describe(f) {

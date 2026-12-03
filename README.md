@@ -1,7 +1,7 @@
 [centresystems.info](https://centresystems.info)
 ## Features
 - Live status of my Proxmox nodes and game servers from Zabbix
-- Live packet view fed by flowView, an XDP/eBPF flow classifier on my LAN
+- Live packet view fed by flowview, an XDP/eBPF flow classifier on my LAN
 - Projects pulled from GitHub, with a file browser, syntax highlighting, and rendered READMEs
 - Resume viewer with a PDF download
 
